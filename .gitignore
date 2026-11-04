@@ -1,0 +1,63 @@
+# ==========================
+# .NET & Visual Studio
+# ==========================
+bin/
+obj/
+artifacts/
+project.lock.json
+project.fragment.lock.json
+*.db
+*.db-shm
+*.db-wal
+
+# IDEs & Editors (VS, VS Code, Rider)
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+*.sln.ide
+*.sln.iml
+_ReSharper.Caches/
+
+# ASP.NET & Scaffolding
+ScaffoldingReadMe.txt
+
+# Environment & Config
+.env
+*.userprefs
+
+# Publish Output
+publish/
+
+# Testing & Coverage
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Logs & Diagnostics
+*.log
+*.dmp
+
+# Database files / Backups
+*.bak
+*.mdf
+*.ldf
+*.ndf
+
+# Node & Frontend (if applicable)
+node_modules/
+
+# OS Files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+$RECYCLE.BIN/
+
+# Docker Local Overrides
+docker-compose.override.yml
