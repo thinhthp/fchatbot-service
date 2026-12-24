@@ -1,9 +1,13 @@
 using FChat.Infrastructure;
+using FChat.API.Extensions;
+using FChat.Application;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration); // Add Infrastructure services
+builder.Services.AddApplication();                         // Add Application services
+builder.Services.AddApiServices(builder.Configuration);
 
 builder.Services.AddControllers();
 
@@ -22,8 +26,12 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.UseAuthorization();
+app.UseAuthentication(); // Add authentication middleware
+app.UseAuthorization(); // Add authorization middleware
 
 app.MapControllers();
+
+await app.ApplyMigrationsAsync(); // Apply migrations on startup
+await app.SeedRolesAsync(); // Seed roles on startup
 
 app.Run();
