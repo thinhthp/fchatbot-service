@@ -7,6 +7,8 @@ using FChat.Application.Abstractions.Mailing;
 using FChat.Domain.Entities.Identity;
 using FChat.Infrastructure.Services;
 using FChat.Infrastructure.Persistence;
+using FChat.Infrastructure.Persistence.Repositories;
+using FChat.Application.Abstractions.Persistence;
 
 namespace FChat.Infrastructure
 {
@@ -42,6 +44,8 @@ namespace FChat.Infrastructure
 
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IEmailSender, SmtpEmailSender>();
+            services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+            services.AddScoped<IUnitOfWork, UnitOfWork>();
 
             return services;
         }
