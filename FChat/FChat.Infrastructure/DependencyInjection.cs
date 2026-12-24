@@ -1,12 +1,12 @@
-﻿using FChat.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using Microsoft.AspNetCore.Identity;
+using FChat.Application.Abstractions.Auth;
+using FChat.Application.Abstractions.Mailing;
+using FChat.Domain.Entities.Identity;
+using FChat.Infrastructure.Services;
+using FChat.Infrastructure.Persistence;
 
 namespace FChat.Infrastructure
 {
@@ -29,6 +29,19 @@ namespace FChat.Infrastructure
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseNpgsql(connectionString,
                                   o => o.UseVector()));
+
+            services.AddIdentityCore<ApplicationUser>(options =>
+                {
+                    options.User.RequireUniqueEmail = true;
+                    options.Password.RequiredLength = 8;
+                    options.SignIn.RequireConfirmedEmail = true;
+                })
+                .AddRoles<ApplicationRole>()
+                .AddEntityFrameworkStores<ApplicationDbContext>()
+                .AddTokenProvider<DataProtectorTokenProvider<ApplicationUser>>(TokenOptions.DefaultProvider);
+
+            services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
 
             return services;
         }
