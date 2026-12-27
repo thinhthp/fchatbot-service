@@ -9,6 +9,9 @@ using FChat.Infrastructure.Services;
 using FChat.Infrastructure.Persistence;
 using FChat.Infrastructure.Persistence.Repositories;
 using FChat.Application.Abstractions.Persistence;
+using FChat.Application.Abstractions.Outbox;
+using FChat.Infrastructure.Outbox;
+using FChat.Infrastructure.Outbox.Consumers.Mailing;
 
 namespace FChat.Infrastructure
 {
@@ -46,6 +49,9 @@ namespace FChat.Infrastructure
             services.AddScoped<IEmailSender, SmtpEmailSender>();
             services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
             services.AddScoped<IUnitOfWork, UnitOfWork>();
+            services.AddScoped<IOutboxWriter, OutboxWriter>();
+            services.AddKeyedScoped<IOutboxConsumer, EmailRequestedConsumer>(EmailRequestedConsumer.EventName);
+            services.AddHostedService<OutboxProcessor>();
 
             return services;
         }
