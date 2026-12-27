@@ -36,6 +36,8 @@ namespace FChat.Infrastructure.Persistence
         public DbSet<StudentProfile> StudentProfiles => Set<StudentProfile>();
         public DbSet<Subject> Subjects => Set<Subject>();
         public DbSet<KnowledgeChunk> KnowledgeChunks => Set<KnowledgeChunk>();
+        public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+        public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

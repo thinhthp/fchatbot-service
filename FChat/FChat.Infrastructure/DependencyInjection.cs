@@ -1,12 +1,17 @@
-﻿using FChat.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using Microsoft.AspNetCore.Identity;
+using FChat.Application.Abstractions.Auth;
+using FChat.Application.Abstractions.Mailing;
+using FChat.Domain.Entities.Identity;
+using FChat.Infrastructure.Services;
+using FChat.Infrastructure.Persistence;
+using FChat.Infrastructure.Persistence.Repositories;
+using FChat.Application.Abstractions.Persistence;
+using FChat.Application.Abstractions.Outbox;
+using FChat.Infrastructure.Outbox;
+using FChat.Infrastructure.Outbox.Consumers.Mailing;
 
 namespace FChat.Infrastructure
 {
@@ -29,6 +34,24 @@ namespace FChat.Infrastructure
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseNpgsql(connectionString,
                                   o => o.UseVector()));
+
+            services.AddIdentityCore<ApplicationUser>(options =>
+                {
+                    options.User.RequireUniqueEmail = true;
+                    options.Password.RequiredLength = 8;
+                    options.SignIn.RequireConfirmedEmail = true;
+                })
+                .AddRoles<ApplicationRole>()
+                .AddEntityFrameworkStores<ApplicationDbContext>()
+                .AddTokenProvider<DataProtectorTokenProvider<ApplicationUser>>(TokenOptions.DefaultProvider);
+
+            services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
+            services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+            services.AddScoped<IUnitOfWork, UnitOfWork>();
+            services.AddScoped<IOutboxWriter, OutboxWriter>();
+            services.AddKeyedScoped<IOutboxConsumer, EmailRequestedConsumer>(EmailRequestedConsumer.EventName);
+            services.AddHostedService<OutboxProcessor>();
 
             return services;
         }
