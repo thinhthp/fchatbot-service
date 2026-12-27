@@ -2,8 +2,11 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using FChat.Application.Abstractions.Auth;
-using FChat.Application.Abstractions.Mailing;
+using FChat.Application.Abstractions.Outbox;
+using FChat.Application.Abstractions.Outbox.Contracts.Mailing;
+using FChat.Domain.Entities;
 using FChat.Domain.Entities.Identity;
 using FChat.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -19,16 +22,16 @@ public sealed class AuthService : IAuthService
 {
     private readonly UserManager<ApplicationUser> _users;
     private readonly ApplicationDbContext _db;
-    private readonly IEmailSender _emailSender;
+    private readonly IOutboxWriter _outboxWriter;
     private readonly IConfiguration _configuration; // yes, im not using the options pattern here, sue me
     private readonly ILogger<AuthService> _logger;
 
-    public AuthService(UserManager<ApplicationUser> users, ApplicationDbContext db, IEmailSender emailSender,
+    public AuthService(UserManager<ApplicationUser> users, ApplicationDbContext db, IOutboxWriter outboxWriter,
         IConfiguration configuration, ILogger<AuthService> logger)
     {
         _users = users;
         _db = db;
-        _emailSender = emailSender;
+        _outboxWriter = outboxWriter;
         _configuration = configuration;
         _logger = logger;
     }
@@ -68,7 +71,7 @@ public sealed class AuthService : IAuthService
         }
 
         var token = await _users.GenerateEmailConfirmationTokenAsync(user);
-        await SendTokenEmailAsync(user, "Confirm your FChat account", "confirm-email", token); // outbox
+        QueueTokenEmail(user, "Confirm your FChat account", "confirm-email", token);
 
         await _db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -126,7 +129,8 @@ public sealed class AuthService : IAuthService
         if (user is not null && user.EmailConfirmed && user.IsActive)
         {
             var token = await _users.GeneratePasswordResetTokenAsync(user);
-            await SendTokenEmailAsync(user, "Reset your FChat password", "reset-password", token); // outbox
+            QueueTokenEmail(user, "Reset your FChat password", "reset-password", token);
+            await _db.SaveChangesAsync(cancellationToken);
         }
         return AuthOperationResult.Success("If the account exists, password reset instructions have been sent.");
     }
@@ -178,7 +182,7 @@ public sealed class AuthService : IAuthService
         return AuthOperationResult.Success(new AuthResponse(accessToken, rawRefresh, expires, user.Id.ToString(), user.Email!, roles.ToArray()));
     }
 
-    private async Task SendTokenEmailAsync(ApplicationUser user, string subject, string action, string token)
+    private void QueueTokenEmail(ApplicationUser user, string subject, string action, string token)
     {
         var isConfirmEmail = action == "confirm-email";
         var configKey = isConfirmEmail ? "Smtp:ApiBaseUrl" : "Smtp:PasswordResetRedirectUrl";
@@ -194,7 +198,16 @@ public sealed class AuthService : IAuthService
             ["token"] = token
         });
 
-        await _emailSender.SendAsync(user.Email!, subject, $"Use this link to continue: {url}");
+        var payload = JsonSerializer.Serialize(new EmailRequested(
+            user.Email!,
+            subject,
+            $"Use this link to continue: {url}"));
+
+        _outboxWriter.Enqueue(new OutboxMessage
+        {
+            EventType = EmailRequested.EventType,
+            Payload = payload
+        });
     }
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
