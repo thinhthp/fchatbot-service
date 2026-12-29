@@ -12,6 +12,8 @@ using FChat.Application.Abstractions.Persistence;
 using FChat.Application.Abstractions.Outbox;
 using FChat.Infrastructure.Outbox;
 using FChat.Infrastructure.Outbox.Consumers.Mailing;
+using FChat.Application.Abstractions.AI;
+using FChat.Infrastructure.Configuration.Options;
 
 namespace FChat.Infrastructure
 {
@@ -22,6 +24,15 @@ namespace FChat.Infrastructure
             IConfiguration configuration)
         {
             ArgumentNullException.ThrowIfNull(configuration);
+
+            services.AddOptions<JwtOptions>()
+                .Bind(configuration.GetSection(JwtOptions.SectionName));
+            services.AddOptions<SmtpOptions>()
+                .Bind(configuration.GetSection(SmtpOptions.SectionName));
+            services.AddOptions<GeminiOptions>()
+                .Bind(configuration.GetSection(GeminiOptions.SectionName));
+            services.AddOptions<OutboxOptions>()
+                .Bind(configuration.GetSection(OutboxOptions.SectionName));
 
             var connectionString = configuration.GetConnectionString("DefaultConnection");
 
@@ -47,6 +58,8 @@ namespace FChat.Infrastructure
 
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IEmailSender, SmtpEmailSender>();
+            services.AddHttpClient<IEmbeddingService, GeminiEmbeddingService>(client =>
+                client.BaseAddress = new Uri("https://generativelanguage.googleapis.com/"));
             services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IOutboxWriter, OutboxWriter>();

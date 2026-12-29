@@ -12,9 +12,10 @@ using FChat.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.Options;
+using FChat.Infrastructure.Configuration.Options;
 
 namespace FChat.Infrastructure.Services;
 
@@ -23,16 +24,18 @@ public sealed class AuthService : IAuthService
     private readonly UserManager<ApplicationUser> _users;
     private readonly ApplicationDbContext _db;
     private readonly IOutboxWriter _outboxWriter;
-    private readonly IConfiguration _configuration; // yes, im not using the options pattern here, sue me
+    private readonly JwtOptions _jwtOptions;
+    private readonly SmtpOptions _smtpOptions;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(UserManager<ApplicationUser> users, ApplicationDbContext db, IOutboxWriter outboxWriter,
-        IConfiguration configuration, ILogger<AuthService> logger)
+        IOptions<JwtOptions> jwtOptions, IOptions<SmtpOptions> smtpOptions, ILogger<AuthService> logger)
     {
         _users = users;
         _db = db;
         _outboxWriter = outboxWriter;
-        _configuration = configuration;
+        _jwtOptions = jwtOptions.Value;
+        _smtpOptions = smtpOptions.Value;
         _logger = logger;
     }
 
@@ -107,7 +110,7 @@ public sealed class AuthService : IAuthService
 
     public async Task<AuthOperationResult> ConfirmEmailAsync(Guid userId, string token)
     {
-        var successUrl = _configuration["Smtp:ConfirmEmailRedirectUrl"];
+        var successUrl = _smtpOptions.ConfirmEmailRedirectUrl;
         if (string.IsNullOrWhiteSpace(successUrl))
             throw new InvalidOperationException("Smtp:ConfirmEmailRedirectUrl must be configured.");
 
@@ -160,13 +163,13 @@ public sealed class AuthService : IAuthService
     private async Task<AuthOperationResult> CreateAuthResponseAsync(ApplicationUser user, CancellationToken cancellationToken)
     {
         var roles = await _users.GetRolesAsync(user);
-        var key = _configuration["JwtSettings:Secret"];
-        var issuer = _configuration["JwtSettings:Issuer"] ?? "FChat";
+        var key = _jwtOptions.Secret;
+        var issuer = _jwtOptions.Issuer;
         if (string.IsNullOrWhiteSpace(key) || key.Length < 32 || string.IsNullOrWhiteSpace(issuer))
             throw new InvalidOperationException("JwtSettings:Secret (at least 32 characters) must be configured.");
         
         // Create a new access token
-        var expires = DateTimeOffset.UtcNow.AddMinutes(ParseInt("JwtSettings:AccessTokenMinutes", 15));
+        var expires = DateTimeOffset.UtcNow.AddMinutes(_jwtOptions.AccessTokenMinutes);
         var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new(ClaimTypes.NameIdentifier, user.Id.ToString()), new(ClaimTypes.Email, user.Email!) };
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
         var credentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256);
@@ -174,7 +177,7 @@ public sealed class AuthService : IAuthService
         var accessToken = new JwtSecurityTokenHandler().WriteToken(jwt);
 
         // Create a new refresh token
-        var refresh = new RefreshToken { Id = Guid.NewGuid(), UserId = user.Id, ExpiresAt = DateTimeOffset.UtcNow.AddDays(ParseInt("JwtSettings:RefreshTokenDays", 30)) };
+        var refresh = new RefreshToken { Id = Guid.NewGuid(), UserId = user.Id, ExpiresAt = DateTimeOffset.UtcNow.AddDays(_jwtOptions.RefreshTokenDays) };
         var rawRefresh = $"{refresh.Id}.{Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))}";
         refresh.TokenHash = Hash(rawRefresh);
         _db.RefreshTokens.Add(refresh);
@@ -185,8 +188,8 @@ public sealed class AuthService : IAuthService
     private void QueueTokenEmail(ApplicationUser user, string subject, string action, string token)
     {
         var isConfirmEmail = action == "confirm-email";
-        var configKey = isConfirmEmail ? "Smtp:ApiBaseUrl" : "Smtp:PasswordResetRedirectUrl";
-        var baseUrl = _configuration[configKey]?.TrimEnd('/');
+        var configKey = isConfirmEmail ? nameof(SmtpOptions.ApiBaseUrl) : nameof(SmtpOptions.PasswordResetRedirectUrl);
+        var baseUrl = (isConfirmEmail ? _smtpOptions.ApiBaseUrl : _smtpOptions.PasswordResetRedirectUrl)?.TrimEnd('/');
 
         if (string.IsNullOrWhiteSpace(baseUrl))
             throw new InvalidOperationException($"{configKey} must be configured.");
@@ -212,5 +215,4 @@ public sealed class AuthService : IAuthService
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private int ParseInt(string key, int fallback) => int.TryParse(_configuration[key], out var value) ? value : fallback;
 }

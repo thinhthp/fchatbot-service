@@ -2,10 +2,11 @@ using FChat.Application.Abstractions.Outbox;
 using FChat.Domain.Entities;
 using FChat.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using FChat.Infrastructure.Configuration.Options;
 
 namespace FChat.Infrastructure.Outbox;
 
@@ -19,14 +20,15 @@ public sealed class OutboxProcessor : BackgroundService
 
     public OutboxProcessor(
         IServiceScopeFactory scopeFactory,
-        IConfiguration configuration,
+        IOptions<OutboxOptions> options,
         ILogger<OutboxProcessor> logger)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
-        _batchSize = GetPositiveSetting(configuration, "BatchSize", 20);
-        _maxAttempts = GetPositiveSetting(configuration, "MaxAttempts", 10);
-        _pollInterval = TimeSpan.FromSeconds(GetPositiveSetting(configuration, "PollIntervalSeconds", 5));
+        var settings = options.Value;
+        _batchSize = settings.BatchSize > 0 ? settings.BatchSize : 20;
+        _maxAttempts = settings.MaxAttempts > 0 ? settings.MaxAttempts : 10;
+        _pollInterval = TimeSpan.FromSeconds(settings.PollIntervalSeconds > 0 ? settings.PollIntervalSeconds : 5);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -133,9 +135,4 @@ public sealed class OutboxProcessor : BackgroundService
         return TimeSpan.FromSeconds(seconds);
     }
 
-    private static int GetPositiveSetting(IConfiguration configuration, string key, int fallback)
-    {
-        var value = configuration.GetValue<int?>($"Outbox:{key}") ?? fallback;
-        return value > 0 ? value : fallback;
-    }
 }
